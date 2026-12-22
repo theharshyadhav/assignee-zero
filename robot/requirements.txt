@@ -1,0 +1,5 @@
+requests>=2.31
+# Optional: webcam capture and on-robot tag detection
+opencv-python-headless>=4.8
+# Optional: --driver serial
+pyserial>=3.5
