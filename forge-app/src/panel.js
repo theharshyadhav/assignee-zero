@@ -1,10 +1,14 @@
 // Resolver for the "Robot mission" issue panel (Custom UI in static/panel).
 // The work item key always comes from the trusted Forge context, never from the browser.
 
-import api, { route } from '@forge/api';
-import Resolver from '@forge/resolver';
+import * as forgeApi from '@forge/api';
+import * as resolverPkg from '@forge/resolver';
 import { adfToText, callDispatch, DispatchError } from './dispatch-client.js';
 
+// @forge/api and @forge/resolver are CommonJS; in an ESM bundle their default export can arrive wrapped.
+const api = forgeApi.default?.default ?? forgeApi.default ?? forgeApi;
+const { route } = forgeApi;
+const Resolver = resolverPkg.default?.default ?? resolverPkg.default ?? resolverPkg;
 const resolver = new Resolver();
 
 const issueKeyFrom = (context) => context?.extension?.issue?.key;

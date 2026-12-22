@@ -2,10 +2,14 @@
 // Teamwork Graph, associated with its Jira work item. Rovo Search and Rovo Chat can then
 // answer "what did the robot find on shelf B3 last week?" across the whole site.
 
-import api, { route } from '@forge/api';
+import * as forgeApi from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { graph } from '@forge/teamwork-graph';
 import { callDispatch } from './dispatch-client.js';
+
+// @forge/api is CommonJS; in an ESM bundle its default export can arrive wrapped.
+const api = forgeApi.default?.default ?? forgeApi.default ?? forgeApi;
+const { route } = forgeApi;
 
 const CONNECTIONS_KEY = 'twg:connections';
 const cursorKey = (connectionId) => `twg:cursor:${connectionId}`;
