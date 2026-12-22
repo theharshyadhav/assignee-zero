@@ -1,6 +1,5 @@
 app:
-  # Replace with your own app id: run `forge register` in this folder.
-  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  id: ari:cloud:ecosystem::app/78e2e492-7f57-4b17-b96a-0914015c54dc
   runtime:
     name: nodejs22.x
 
@@ -18,9 +17,9 @@ modules:
     - key: assignee-zero
       name: Assignee Zero
       description: >-
-        A physical robot teammate. Assign it a work item such as "Inspect shelf B3"
-        or "Move part #42 from A1 to station 2". It plans the mission, drives there,
-        captures photo evidence and reports back on the work item.
+        A physical robot teammate. Assign it a work item such as "Inspect shelf
+        B3" or "Move part #42 from A1 to station 2". It plans the mission,
+        drives there, captures photo evidence and reports back on the work item.
       icon: resource:assets;icons/assignee-zero.svg
       productContexts:
         - jira
@@ -105,9 +104,9 @@ modules:
       function: capabilities-fn
       actionVerb: GET
       description: >-
-        Lists what the robots can do (inspect, move, patrol, go to, return to dock)
-        and the named locations on the site map (shelves, stations, dock), with
-        example instructions.
+        Lists what the robots can do (inspect, move, patrol, go to, return to
+        dock) and the named locations on the site map (shelves, stations, dock),
+        with example instructions.
       inputs: {}
 
     - key: dispatch-robot-mission
@@ -117,7 +116,8 @@ modules:
       description: >-
         Sends a robot on a physical mission described in plain language, e.g.
         "inspect shelf B3" or "move part 42 from A1 to station 2". Links it to a
-        work item when a key is given or in context. Confirm with the user first.
+        work item when a key is given or in context. Confirm with the user
+        first.
       inputs:
         instruction:
           title: Instruction
