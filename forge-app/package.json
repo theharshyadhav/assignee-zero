@@ -1,0 +1,27 @@
+{
+  "name": "assignee-zero-forge",
+  "version": "1.0.0",
+  "description": "Assignee Zero: assign Jira work items to a physical robot",
+  "main": "src/index.js",
+  "scripts": {
+    "test": "node --test \"test/**/*.test.js\"",
+    "build:panel": "node build-panel.mjs",
+    "lint": "forge lint"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@forge/api": "^8.6.0",
+    "@forge/kvs": "^2.1.4",
+    "@forge/resolver": "^2.0.2",
+    "@forge/teamwork-graph": "^5.4.2"
+  },
+  "type": "module",
+  "private": true,
+  "devDependencies": {
+    "@forge/bridge": "^7.5.0",
+    "esbuild": "^0.28.2"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
