@@ -1,0 +1,631 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Assignee Zero · 3D live floor</title>
+<link rel="icon" href="icons/assignee-zero.svg" />
+<style>
+  :root { --bg:#07090c; --glass:rgba(12,17,23,.78); --line:rgba(120,160,200,.18); --text:#e6edf3; --muted:#8b98a8; --accent:#4cc2ff; --ok:#30d158; --warn:#ffd60a; --bad:#ff453a; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; overflow:hidden; }
+  canvas#scene { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  header { position:fixed; top:0; left:0; right:0; display:flex; align-items:center; gap:12px; padding:12px 18px; background:linear-gradient(180deg, rgba(7,9,12,.85), rgba(7,9,12,0)); z-index:5; }
+  header img { width:30px; height:30px; }
+  header h1 { margin:0; font-size:16px; letter-spacing:.05em; }
+  header h1 span { color:var(--muted); font-weight:400; }
+  .pill { font:600 11px/1 ui-monospace, monospace; letter-spacing:.08em; padding:6px 9px; border-radius:999px; border:1px solid var(--line); color:var(--muted); background:rgba(0,0,0,.35); }
+  .pill.live { color:var(--ok); border-color:#1f5f33; } .pill.live::before { content:"●"; margin-right:6px; animation:blink 1.4s infinite; }
+  .pill.sim { color:var(--warn); border-color:#5f531f; }
+  .spacer { flex:1; }
+  .cams { display:flex; gap:4px; background:rgba(0,0,0,.35); border:1px solid var(--line); border-radius:10px; padding:3px; }
+  .cams button, .cams a { all:unset; cursor:pointer; padding:6px 10px; border-radius:7px; font:600 12px/1 ui-sans-serif, system-ui; color:var(--muted); }
+  .cams button.on { background:var(--accent); color:#04121c; }
+  .cams a:hover, .cams button:hover:not(.on) { color:var(--text); }
+  @keyframes blink { 50% { opacity:.2; } }
+  aside { position:fixed; top:64px; right:16px; width:340px; max-height:calc(100% - 80px); overflow:auto; display:flex; flex-direction:column; gap:12px; z-index:4; }
+  .card { background:var(--glass); backdrop-filter:blur(10px); border:1px solid var(--line); border-radius:12px; }
+  .card h2 { margin:0; padding:9px 13px; font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); border-bottom:1px solid var(--line); display:flex; justify-content:space-between; }
+  .robot { padding:10px 13px; display:grid; grid-template-columns:1fr auto; gap:4px 8px; }
+  .robot .meta { color:var(--muted); font-size:12px; }
+  .bar { grid-column:1/-1; height:5px; background:#1c2630; border-radius:3px; overflow:hidden; } .bar i { display:block; height:100%; background:var(--ok); }
+  .status { font:600 10px/1 ui-monospace, monospace; padding:4px 7px; border-radius:6px; background:#15202a; align-self:start; }
+  .status.busy, .status.running, .status.assigned { color:var(--accent); } .status.idle, .status.completed { color:var(--ok); }
+  .status.offline, .status.failed { color:var(--bad); } .status.queued, .status.aborted { color:var(--warn); }
+  #mission { padding:11px 13px; }
+  #mission .title { font-weight:600; font-size:15px; }
+  #mission .sub { color:var(--muted); font-size:12px; margin:2px 0 8px; }
+  ol.steps { list-style:none; margin:0; padding:0; }
+  ol.steps li { display:flex; gap:9px; padding:4px 0; color:var(--muted); font-size:13px; }
+  ol.steps li::before { content:""; width:9px; height:9px; margin-top:5px; border-radius:50%; border:2px solid #3a4756; flex:none; }
+  ol.steps li.done { color:var(--text); } ol.steps li.done::before { background:var(--ok); border-color:var(--ok); }
+  ol.steps li.running { color:var(--accent); font-weight:600; } ol.steps li.running::before { border-color:var(--accent); animation:blink 1s infinite; }
+  ol.steps small { display:block; color:var(--muted); font-weight:400; }
+  #evidence img { display:block; width:100%; border-radius:0 0 12px 12px; }
+  #ticker { position:fixed; left:16px; bottom:16px; width:min(520px, calc(100% - 380px)); z-index:4; display:flex; flex-direction:column; gap:6px; }
+  .tick { background:var(--glass); backdrop-filter:blur(8px); border:1px solid var(--line); border-radius:10px; padding:7px 11px; font-size:13px; animation:in .4s ease-out; }
+  .tick b { color:var(--accent); font-family:ui-monospace, monospace; margin-right:6px; }
+  @keyframes in { from { opacity:0; transform:translateY(8px); } }
+  #flash { position:fixed; inset:0; pointer-events:none; background:radial-gradient(circle, rgba(255,255,255,.0) 40%, rgba(255,255,255,.55)); opacity:0; transition:opacity .5s; z-index:3; }
+  #loading { position:fixed; inset:0; display:grid; place-items:center; background:var(--bg); z-index:10; transition:opacity .6s; }
+  #loading .box { text-align:center; } #loading .bar { width:260px; margin:14px auto 0; }
+  #credits { position:fixed; right:16px; bottom:12px; z-index:4; font-size:11px; color:var(--muted); text-align:right; max-width:340px; }
+  #credits a { color:var(--muted); }
+  #credits details summary { cursor:pointer; list-style:none; }
+  .empty { padding:12px 13px; color:var(--muted); }
+  #auth { display:none; position:fixed; inset:0; place-items:center; z-index:11; background:var(--bg); color:var(--muted); }
+  @media (max-width: 900px) { aside { display:none; } #ticker { width:calc(100% - 32px); } }
+</style>
+<script type="importmap">{ "imports": { "three": "./vendor/three/build/three.module.min.js", "three/addons/": "./vendor/three/jsm/" } }</script>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="flash"></div>
+<div id="loading"><div class="box"><img src="icons/assignee-zero.svg" width="56" alt="" /><div style="margin-top:10px">Loading the floor…</div><div class="bar"><i id="loadbar" style="width:0%"></i></div></div></div>
+<div id="auth">This view needs its access key: open it as <code>/3d.html?key=…</code></div>
+<header>
+  <img src="icons/assignee-zero.svg" alt="" />
+  <h1>ASSIGNEE ZERO <span>· 3D live floor</span></h1>
+  <span id="live" class="pill">CONNECTING</span>
+  <span id="simBadge" class="pill sim" hidden>SIMULATOR</span>
+  <div class="spacer"></div>
+  <div class="cams" role="group" aria-label="Camera">
+    <button data-cam="auto" class="on">Auto</button><button data-cam="follow">Follow</button><button data-cam="overview">Overview</button><button data-cam="orbit">Orbit</button><a id="to2d" href="./">2D</a>
+  </div>
+</header>
+<aside>
+  <section class="card"><h2>Robots</h2><div id="robots"><div class="empty">Waiting for robots…</div></div></section>
+  <section class="card"><h2><span>Current mission</span><span id="missionKey"></span></h2><div id="mission"><div class="empty">Idle. Assign a Jira work item to Assignee Zero.</div></div></section>
+  <section class="card" id="evidenceCard" hidden><h2>Latest evidence</h2><div id="evidence"></div></section>
+</aside>
+<div id="ticker"></div>
+<div id="credits"><details><summary>3D models: CC BY 4.0 · credits ▾</summary>
+  <div>
+    <a href="https://sketchfab.com/3d-models/none-a612ed4feea14fc390beeb3a47943054" target="_blank" rel="noopener">space maintenance robot</a> by C-in ·
+    <a href="https://sketchfab.com/3d-models/warehouse-fbx-model-free-daa7fd3ff88945298d00045ca40a4c03" target="_blank" rel="noopener">Warehouse</a> by Nicholas-3D ·
+    <a href="https://sketchfab.com/3d-models/warehouse-shelving-unit-788cc9b477684951934ff8b1ebb978e1" target="_blank" rel="noopener">Warehouse Shelving Unit</a> by jimbogies ·
+    <a href="https://sketchfab.com/3d-models/damaged-cardboard-box-3d-scan-7d557b2abb0647dd8c5816a1f97d466f" target="_blank" rel="noopener">Damaged Cardboard Box</a> by Wersaus33 ·
+    <a href="https://sketchfab.com/3d-models/forklift-low-poly-8ab650b3982243f8b661142de50f79c9" target="_blank" rel="noopener">Forklift low poly</a> by Ricardo Sanchez ·
+    <a href="https://sketchfab.com/3d-models/game-ready-asset-wood-pallet-c3fd982e932b4ac6951c58200d08f913" target="_blank" rel="noopener">Wood Pallet</a> by poala ·
+    licensed <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, converted and rescaled.
+  </div></details></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const params = new URLSearchParams(location.search);
+const key = params.get('key') || '';
+const q = key ? `?key=${encodeURIComponent(key)}` : '';
+document.getElementById('to2d').href = `./${q}`;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const ACTIVE = new Set(['queued', 'assigned', 'running']);
+
+// --- renderer, scene ---------------------------------------------------------
+const canvas = $('scene');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.localClippingEnabled = true;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x07090c);
+scene.fog = new THREE.FogExp2(0x0b0e12, 0.028);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.55;
+
+const camera = new THREE.PerspectiveCamera(48, 1, 0.05, 200);
+camera.position.set(6, 12, 20);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.target.set(6, 0, 4.5);
+controls.maxPolarAngle = Math.PI * 0.48;
+controls.minDistance = 2;
+controls.maxDistance = 30;
+
+scene.add(new THREE.HemisphereLight(0xcfe3ff, 0x2a2219, 0.65));
+const sun = new THREE.DirectionalLight(0xfff2dd, 1.6);
+sun.position.set(10, 14, 2);
+sun.target.position.set(6, 0, 5);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 40 });
+sun.shadow.bias = -0.0004;
+scene.add(sun, sun.target);
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  // Shift the picture left so the subject is centred in the space beside the HUD panel.
+  const hud = w > 900 ? 356 : 0;
+  if (hud) camera.setViewOffset(w + hud, h, hud, 0, w, h); else camera.clearViewOffset();
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+// --- assets -------------------------------------------------------------------
+const manager = new THREE.LoadingManager();
+manager.onProgress = (_, loaded, total) => { $('loadbar').style.width = `${Math.round((loaded / total) * 100)}%`; };
+const loader = new GLTFLoader(manager);
+const names = ['warehouse', 'shelf', 'robot', 'forklift', 'pallet', 'damaged-box'];
+const models = Object.fromEntries(await Promise.all(names.map(async (n) => [n, (await loader.loadAsync(`models/${n}.glb`)).scene])));
+const shadows = (obj, cast = true, receive = true) => obj.traverse((o) => { if (o.isMesh) { o.castShadow = cast; o.receiveShadow = receive; } });
+
+// --- static world -------------------------------------------------------------
+let map = null;
+const world = new THREE.Group();
+scene.add(world);
+const roofClip = new THREE.Plane(new THREE.Vector3(0, -1, 0), 3.3);
+const hallMaterials = [];
+const shelfByPlace = new Map();
+const highlights = new Map();
+
+function labelSprite(text, { size = 0.5, color = '#e6edf3', bg = 'rgba(8,12,16,0.75)', border = '#4cc2ff' } = {}) {
+  const c = document.createElement('canvas');
+  const ctx = c.getContext('2d');
+  ctx.font = '600 64px ui-sans-serif, system-ui, sans-serif';
+  const w = Math.ceil(ctx.measureText(text).width) + 56;
+  c.width = w; c.height = 100;
+  ctx.font = '600 64px ui-sans-serif, system-ui, sans-serif';
+  ctx.fillStyle = bg; ctx.strokeStyle = border; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.roundRect(4, 4, w - 8, 92, 24); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = color; ctx.textBaseline = 'middle'; ctx.fillText(text, 28, 54);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true }));
+  s.scale.set((size * w) / 100, size, 1);
+  s.userData.canvas = c;
+  return s;
+}
+
+function floorDecal(m) {
+  const px = 100;
+  const c = document.createElement('canvas');
+  c.width = m.width * px; c.height = m.height * px;
+  const g = c.getContext('2d');
+  // main corridor
+  g.fillStyle = 'rgba(255,214,10,0.10)'; g.fillRect(0, (m.corridorY - 0.45) * px, c.width, 0.9 * px);
+  g.strokeStyle = 'rgba(255,214,10,0.85)'; g.lineWidth = 6;
+  for (const y of [m.corridorY - 0.45, m.corridorY + 0.45]) { g.beginPath(); g.moveTo(0, y * px); g.lineTo(c.width, y * px); g.stroke(); }
+  g.setLineDash([40, 30]); g.lineWidth = 4; g.strokeStyle = 'rgba(255,255,255,0.35)';
+  g.beginPath(); g.moveTo(0, m.corridorY * px); g.lineTo(c.width, m.corridorY * px); g.stroke();
+  // aisles
+  for (const rack of m.racks) {
+    g.strokeStyle = 'rgba(255,255,255,0.22)';
+    g.beginPath(); g.moveTo(rack.aisleX * px, 0.5 * px); g.lineTo(rack.aisleX * px, (m.corridorY - 0.5) * px); g.stroke();
+  }
+  g.setLineDash([]);
+  // bay labels painted in the aisle
+  g.font = `700 ${0.42 * px}px ui-monospace, monospace`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const p of m.places) {
+    if (p.kind !== 'shelf') continue;
+    g.fillStyle = 'rgba(255,255,255,0.55)'; g.fillText(p.id, (p.approach.x + 0.55) * px, p.y * px);
+  }
+  // dock & stations
+  for (const p of m.places) {
+    if (p.kind === 'shelf') continue;
+    const dock = p.kind === 'dock';
+    g.fillStyle = dock ? 'rgba(48,209,88,0.18)' : 'rgba(76,194,255,0.14)';
+    g.strokeStyle = dock ? '#30d158' : '#4cc2ff'; g.lineWidth = 6;
+    g.beginPath(); g.roundRect((p.x - 0.8) * px, (p.y - 0.6) * px, 1.6 * px, 1.2 * px, 18); g.fill(); g.stroke();
+    if (dock) { // hazard chevrons
+      g.save(); g.beginPath(); g.rect((p.x - 0.8) * px, (p.y + 0.42) * px, 1.6 * px, 0.18 * px); g.clip();
+      for (let i = -2; i < 12; i++) { g.fillStyle = i % 2 ? '#ffd60a' : '#111'; g.beginPath(); const x0 = (p.x - 0.8) * px + i * 20; g.moveTo(x0, (p.y + 0.6) * px); g.lineTo(x0 + 20, (p.y + 0.6) * px); g.lineTo(x0 + 38, (p.y + 0.42) * px); g.lineTo(x0 + 18, (p.y + 0.42) * px); g.fill(); }
+      g.restore();
+    }
+    g.fillStyle = dock ? '#30d158' : '#9ad9ff';
+    g.font = `700 ${0.26 * px}px ui-sans-serif, system-ui`;
+    g.fillText(p.label.toUpperCase(), p.x * px, (p.y - 0.3) * px);
+  }
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(m.width, m.height), new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+  plane.rotation.x = -Math.PI / 2;
+  plane.position.set(m.width / 2, 0.012, m.height / 2);
+  plane.receiveShadow = true;
+  return plane;
+}
+
+function buildWorld(m) {
+  map = m;
+  const hall = models.warehouse.clone();
+  hall.position.set(m.width / 2, 0, m.height / 2 + 9);
+  hall.traverse((o) => {
+    if (!o.isMesh) return;
+    o.receiveShadow = true;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    mats.forEach((mat) => { mat.side = THREE.DoubleSide; hallMaterials.push(mat); });
+  });
+  world.add(hall);
+  world.add(floorDecal(m));
+
+  for (const p of m.places) {
+    if (p.kind === 'shelf') {
+      const s = models.shelf.clone();
+      s.position.set(p.x, 0, p.y);
+      shadows(s);
+      world.add(s);
+      shelfByPlace.set(p.id, s);
+      const tag = labelSprite(p.id, { size: 0.24 });
+      tag.position.set(p.x, 2.55, p.y);
+      world.add(tag);
+    } else if (p.kind === 'station') {
+      const pal = models.pallet.clone();
+      pal.position.set(p.x, 0, p.y + 0.15);
+      shadows(pal);
+      world.add(pal);
+    }
+  }
+  // a few spare pallets near the dock and the far wall for set dressing
+  [[0.9, 6.2, 0.2], [0.9, 4.9, -0.1], [11.6, 2.0, 0.4]].forEach(([x, z, r]) => { const pal = models.pallet.clone(); pal.position.set(x, 0, z); pal.rotation.y = r; shadows(pal); world.add(pal); });
+  // charging post at the dock
+  const dock = m.places.find((p) => p.kind === 'dock');
+  if (dock) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.25, 1.1, 0.25), new THREE.MeshStandardMaterial({ color: 0x1e2a33, roughness: 0.4, metalness: 0.6 }));
+    post.position.set(dock.x - 0.65, 0.55, dock.y + 0.35);
+    const led = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.4, 0.26), new THREE.MeshStandardMaterial({ color: 0x30d158, emissive: 0x30d158, emissiveIntensity: 2 }));
+    led.position.set(dock.x - 0.52, 0.7, dock.y + 0.35);
+    shadows(post);
+    world.add(post, led);
+  }
+  // overhead fill lights inside the hall
+  for (const x of [3, 9]) for (const z of [2, 7]) { const l = new THREE.PointLight(0xffefd6, 6, 9, 1.6); l.position.set(x, 3.6, z); scene.add(l); }
+}
+
+// --- dynamic: forklift doing laps in the back of the hall -----------------------
+const forklift = models.forklift.clone();
+shadows(forklift);
+scene.add(forklift);
+const forkPath = new THREE.CurvePath();
+{
+  const pts = [[1.5, 13], [10.5, 13], [10.5, 21], [1.5, 21]].map(([x, z]) => new THREE.Vector3(x, 0, z));
+  const loop = new THREE.CatmullRomCurve3(pts, true, 'centripetal', 0.6);
+  forkPath.add(loop);
+}
+
+// --- dynamic: robots ------------------------------------------------------------
+const robots = new Map(); // id → { group, model, ring, label, light, pose, shown }
+function robotView(r) {
+  let v = robots.get(r.id);
+  if (!v) {
+    const group = new THREE.Group();
+    const model = models.robot.clone();
+    shadows(model, true, false);
+    group.add(model);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.62, 48), new THREE.MeshBasicMaterial({ color: 0x4cc2ff, transparent: true, opacity: 0.7, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2; ring.position.y = 0.02;
+    group.add(ring);
+    const light = new THREE.SpotLight(0xbfe6ff, 14, 7, Math.PI / 7, 0.5, 1.4);
+    light.position.set(0, 0.55, 0.3);
+    light.target.position.set(0, 0, 2.5);
+    group.add(light, light.target);
+    const label = labelSprite(r.name, { size: 0.2 });
+    label.position.y = 1.25;
+    group.add(label);
+    scene.add(group);
+    v = { group, model, ring, light, label, shown: null, yaw: 0, carrying: null };
+    robots.set(r.id, v);
+  }
+  return v;
+}
+
+// --- dynamic: route breadcrumbs, highlights, findings, carried items -------------
+const crumbGeo = new THREE.SphereGeometry(0.045, 8, 8);
+const crumbMat = new THREE.MeshBasicMaterial({ color: 0x4cc2ff, transparent: true, opacity: 0.9 });
+const crumbs = new THREE.InstancedMesh(crumbGeo, crumbMat, 600);
+crumbs.count = 0;
+scene.add(crumbs);
+let routePts = [];
+
+function highlightShelf(id, on) {
+  const shelf = shelfByPlace.get(id);
+  if (!shelf) return;
+  if (on && !highlights.has(id)) {
+    const box = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(0.8, 2.35, 1.6)), new THREE.LineBasicMaterial({ color: 0x4cc2ff, transparent: true }));
+    box.position.set(shelf.position.x, 1.17, shelf.position.z);
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.9), new THREE.MeshBasicMaterial({ color: 0x4cc2ff, transparent: true, opacity: 0.25, depthWrite: false }));
+    glow.rotation.x = -Math.PI / 2; glow.position.set(shelf.position.x - 0.9, 0.02, shelf.position.z);
+    scene.add(box, glow);
+    highlights.set(id, { box, glow });
+  } else if (!on && highlights.has(id)) {
+    const h = highlights.get(id);
+    scene.remove(h.box, h.glow);
+    highlights.delete(id);
+  }
+}
+
+const findings = new Map(); // key → group
+function showFinding(f) {
+  const key = `${f.target}:${f.at}`;
+  if (findings.has(key) || !map) return;
+  const place = map.places.find((p) => p.id === f.target);
+  if (!place) return;
+  const g = new THREE.Group();
+  g.position.set(place.approach.x + 0.75, 0, place.y + 0.35);
+  if (f.condition === 'issue') {
+    const box = models['damaged-box'].clone();
+    box.rotation.y = 0.6;
+    shadows(box);
+    g.add(box);
+  }
+  const color = f.condition === 'issue' ? 0xff453a : 0x30d158;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 40), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03;
+  g.add(ring);
+  const label = labelSprite(f.condition === 'issue' ? `⚠ ${(f.summary.split(',').find((s) => /damage|empty/.test(s)) ?? 'issue found').replace(/\s*\(.*$/, '').trim()}` : `✓ ${place.id} OK`, { size: 0.26, border: f.condition === 'issue' ? '#ff453a' : '#30d158' });
+  label.position.y = 0.95;
+  g.add(label);
+  g.userData = { ring, born: performance.now(), issue: f.condition === 'issue' };
+  scene.add(g);
+  findings.set(key, g);
+  while (findings.size > 4) { const [k, old] = findings.entries().next().value; scene.remove(old); findings.delete(k); }
+}
+
+function cardboard() {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.24, 0.3), new THREE.MeshStandardMaterial({ color: 0xb7834a, roughness: 0.85 }));
+  const tape = new THREE.Mesh(new THREE.BoxGeometry(0.345, 0.03, 0.305), new THREE.MeshStandardMaterial({ color: 0xd9b37a, roughness: 0.6 }));
+  m.add(tape);
+  shadows(m);
+  return m;
+}
+const delivered = [];
+
+// --- data ---------------------------------------------------------------------
+let state = null;
+let lastEvidence = null;
+const seenEvents = new Set();
+
+function activeMission() {
+  if (!state) return null;
+  return state.missions.find((m) => ['running', 'assigned'].includes(m.status)) || state.missions.find((m) => m.status === 'queued') || state.missions[0] || null;
+}
+
+function ticker(key, text) {
+  const t = document.createElement('div');
+  t.className = 'tick';
+  t.innerHTML = `<b>${esc(key)}</b>${esc(text)}`;
+  $('ticker').appendChild(t);
+  while ($('ticker').children.length > 4) $('ticker').firstChild.remove();
+}
+
+function flash() {
+  $('flash').style.transition = 'none'; $('flash').style.opacity = '0.9';
+  requestAnimationFrame(() => { $('flash').style.transition = 'opacity .6s'; $('flash').style.opacity = '0'; });
+}
+
+function onState(s) {
+  const first = !state;
+  state = s;
+  if (!map) buildWorld(s.map);
+  $('simBadge').hidden = !s.simulatorActive;
+
+  // robots
+  for (const r of s.robots) {
+    if (!r.pose) continue;
+    const v = robotView(r);
+    v.target = r;
+    if (!v.shown) { v.shown = { x: r.pose.x, z: r.pose.y }; v.yaw = Math.PI / 2 - (r.pose.heading * Math.PI) / 180; }
+    v.ring.material.color.set(!r.online ? 0x5a6573 : r.status === 'busy' ? 0x4cc2ff : 0x30d158);
+    v.light.intensity = r.status === 'busy' ? 14 : 0;
+  }
+
+  const m = activeMission();
+  const active = m && ACTIVE.has(m.status) ? m : null;
+
+  // highlights for remaining targets
+  const targets = new Set(active ? active.steps.filter((st) => st.status !== 'done' && st.target && st.target !== 'dock').map((st) => st.target) : []);
+  for (const id of shelfByPlace.keys()) highlightShelf(id, targets.has(id));
+
+  // route breadcrumbs
+  routePts = [];
+  if (active) {
+    const robot = s.robots.find((r) => r.id === active.robotId);
+    let from = robot?.pose ? new THREE.Vector3(robot.pose.x, 0.06, robot.pose.y) : null;
+    for (const st of active.steps) {
+      if (st.status === 'done' || !st.waypoints) continue;
+      for (const w of st.waypoints) {
+        const to = new THREE.Vector3(w.x, 0.06, w.y);
+        if (from) routePts.push([from.clone(), to.clone()]);
+        from = to;
+      }
+    }
+  }
+
+  // carried item: after a pick step is done and before the place step is done
+  for (const [id, v] of robots) {
+    const mission = s.missions.find((x) => x.robotId === id && ACTIVE.has(x.status));
+    const pick = mission?.steps.find((x) => x.action === 'pick');
+    const place = mission?.steps.find((x) => x.action === 'place');
+    const carrying = Boolean(pick && pick.status === 'done' && place && place.status !== 'done');
+    if (carrying && !v.carrying) { v.carrying = cardboard(); v.carrying.position.set(0, 0.98, -0.05); v.group.add(v.carrying); }
+    if (!carrying && v.carrying) {
+      if (place?.status === 'done' && map) {
+        const st = map.places.find((p) => p.id === place.target);
+        const box = cardboard();
+        box.position.set(st.x + (Math.random() - 0.5) * 0.4, 0.26, st.y + 0.15 + (Math.random() - 0.5) * 0.3);
+        scene.add(box); delivered.push(box);
+        while (delivered.length > 6) scene.remove(delivered.shift());
+      }
+      v.group.remove(v.carrying); v.carrying = null;
+    }
+  }
+
+  // findings → damaged boxes / OK markers
+  for (const mission of s.missions.slice(0, 6)) for (const f of mission.findings ?? []) showFinding(f);
+
+  // evidence photo flash
+  const withEvidence = s.missions.find((x) => x.evidence.length);
+  const ev = withEvidence?.evidence[withEvidence.evidence.length - 1];
+  if (ev && ev.id !== lastEvidence) {
+    if (!first) flash();
+    lastEvidence = ev.id;
+    $('evidenceCard').hidden = false;
+    $('evidence').innerHTML = `<img src="${esc(ev.url)}" alt="${esc(ev.caption)}" />`;
+  }
+
+  // ticker from mission events
+  for (const mission of s.missions.slice(0, 3)) {
+    for (const e of mission.events.slice(-6)) {
+      const id = `${mission.id}:${e.t}:${e.type}`;
+      if (seenEvents.has(id)) continue;
+      seenEvents.add(id);
+      if (!first && !e.message.endsWith('…')) ticker(mission.issueKey || 'ad-hoc', e.message);
+    }
+  }
+
+  renderHud(m);
+}
+
+function renderHud(m) {
+  $('robots').innerHTML = state.robots.length ? state.robots.map((r) => `
+    <div class="robot"><div><b>${esc(r.name)}</b> <span class="meta">${r.kind === 'sim' ? 'simulated' : 'hardware'}</span>
+    <div class="meta">${r.pose ? `x ${r.pose.x.toFixed(1)} · y ${r.pose.y.toFixed(1)}` : 'no position'}</div></div>
+    <span class="status ${esc(r.status)}">${esc(r.status.toUpperCase())}</span>
+    <div class="bar"><i style="width:${r.battery ?? 0}%;background:${(r.battery ?? 100) < 25 ? 'var(--bad)' : 'var(--ok)'}"></i></div></div>`).join('') : '<div class="empty">Waiting for robots…</div>';
+  if (!m) return;
+  $('missionKey').textContent = m.issueKey || 'ad-hoc';
+  $('mission').innerHTML = `<div class="title">${esc(m.title)}</div>
+    <div class="sub"><span class="status ${esc(m.status)}">${esc(m.status.toUpperCase())}</span>&nbsp; via ${esc(m.source)} · est. ${m.estSeconds ?? '?'}s</div>
+    <ol class="steps">${m.steps.map((s) => `<li class="${esc(s.status)}"><div>${esc(s.label)}${s.result?.summary ? `<small>${esc(s.result.summary)}</small>` : ''}</div></li>`).join('')}</ol>
+    ${m.outcome ? `<div class="sub" style="margin-top:8px">${esc(m.outcome)}</div>` : ''}`;
+}
+
+function connect() {
+  const es = new EventSource(`api/live/stream${q}`);
+  es.onopen = () => { $('live').textContent = 'LIVE'; $('live').className = 'pill live'; };
+  es.onmessage = (e) => onState(JSON.parse(e.data));
+  es.onerror = async () => {
+    $('live').textContent = 'RECONNECTING'; $('live').className = 'pill';
+    const r = await fetch(`api/live/state${q}`).catch(() => null);
+    if (r && r.status === 401) { es.close(); $('auth').style.display = 'grid'; }
+  };
+}
+
+// --- cameras --------------------------------------------------------------------
+let camMode = params.get('cam') || 'auto';
+document.querySelectorAll('[data-cam]').forEach((b) => {
+  b.classList.toggle('on', b.dataset.cam === camMode);
+  b.addEventListener('click', () => {
+    camMode = b.dataset.cam;
+    document.querySelectorAll('[data-cam]').forEach((x) => x.classList.toggle('on', x === b));
+  });
+});
+const camGoal = new THREE.Vector3();
+const lookGoal = new THREE.Vector3();
+const lookNow = new THREE.Vector3(6, 0, 5);
+
+function effectiveMode() {
+  if (camMode !== 'auto') return camMode;
+  const m = activeMission();
+  return m && ACTIVE.has(m.status) && m.robotId ? 'follow' : 'orbit';
+}
+
+function updateCamera(dt, t) {
+  const mode = effectiveMode();
+  const clip = mode === 'overview';
+  for (const mat of hallMaterials) mat.clippingPlanes = clip ? [roofClip] : null;
+  controls.enabled = mode === 'overview';
+  if (mode === 'overview') {
+    if (controls.userData?.mode !== 'overview') { camera.position.set(6.5, 9.5, 14.5); controls.target.set(6, 0, 4.3); }
+    controls.userData = { mode };
+    controls.update();
+    return;
+  }
+  controls.userData = { mode };
+  const m = activeMission();
+  const v = m?.robotId ? robots.get(m.robotId) : [...robots.values()][0];
+  if (mode === 'follow' && v?.shown) {
+    // Elevated chase from the corridor side: above rack height (2.2 m), looking down the aisle,
+    // so the camera can never end up inside a shelf when the robot turns.
+    // Stay over the robot's own aisle so no rack sits between camera and robot.
+    camGoal.set(v.shown.x + 0.5, 3.9, Math.min(v.shown.z + 4.2, 12));
+    lookGoal.set(v.shown.x, 0.4, v.shown.z - 0.3);
+  } else {
+    const a = t * 0.06;
+    // Stay inside the hall (x -2..14) and under the roof arch.
+    camGoal.set(6 + Math.cos(a) * 6.2, 3.7, 4.6 + Math.sin(a) * 6.4);
+    lookGoal.set(6, 0.6, 4.6);
+  }
+  const k = 1 - Math.exp(-dt * 2.2);
+  camera.position.lerp(camGoal, k);
+  lookNow.lerp(lookGoal, k);
+  camera.lookAt(lookNow);
+}
+
+// --- frame loop -------------------------------------------------------------------
+const clock = new THREE.Clock();
+const tmp = new THREE.Object3D();
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.1);
+  const t = clock.elapsedTime;
+  const pulse = 0.5 + 0.5 * Math.sin(t * 4);
+
+  for (const v of robots.values()) {
+    const r = v.target;
+    if (!r?.pose || !v.shown) continue;
+    const k = 1 - Math.exp(-dt * 6);
+    const dx = r.pose.x - v.shown.x, dz = r.pose.y - v.shown.z;
+    v.shown.x += dx * k; v.shown.z += dz * k;
+    const moving = Math.hypot(dx, dz) > 0.02;
+    const goalYaw = Math.PI / 2 - (r.pose.heading * Math.PI) / 180;
+    let d = ((goalYaw - v.yaw + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+    v.yaw += d * (1 - Math.exp(-dt * 5));
+    v.group.position.set(v.shown.x, moving ? 0.012 * Math.sin(t * 18) : 0, v.shown.z);
+    v.group.rotation.y = v.yaw;
+    v.model.rotation.x = moving ? 0.06 : 0; // lean into the drive
+    v.ring.scale.setScalar(1 + 0.08 * pulse);
+  }
+
+  // forklift background loop (~1.1 m/s)
+  const len = 2 * (9 + 8);
+  const u = ((t * 1.1) / len) % 1;
+  const p = forkPath.getPointAt(u);
+  const tan = forkPath.getTangentAt(u);
+  forklift.position.copy(p);
+  forklift.rotation.y = Math.atan2(tan.x, tan.z);
+
+  // breadcrumbs flowing along the remaining route
+  let n = 0;
+  for (const [a, b] of routePts) {
+    const segLen = a.distanceTo(b);
+    const steps = Math.floor(segLen / 0.25);
+    for (let i = 0; i < steps && n < 600; i++) {
+      const f = ((i + ((t * 2) % 1)) * 0.25) / Math.max(segLen, 0.001);
+      if (f > 1) break;
+      tmp.position.lerpVectors(a, b, f);
+      tmp.scale.setScalar(0.8 + 0.4 * Math.sin(t * 6 - n * 0.4));
+      tmp.updateMatrix();
+      crumbs.setMatrixAt(n++, tmp.matrix);
+    }
+  }
+  crumbs.count = n;
+  crumbs.instanceMatrix.needsUpdate = true;
+
+  for (const h of highlights.values()) { h.box.material.opacity = 0.45 + 0.55 * pulse; h.glow.material.opacity = 0.12 + 0.2 * pulse; }
+  for (const g of findings.values()) { const s = 1 + 0.15 * Math.sin(t * (g.userData.issue ? 6 : 3)); g.userData.ring.scale.setScalar(s); }
+
+  updateCamera(dt, t);
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+connect();
+// Wait for the first state so the world is built, then reveal.
+const reveal = setInterval(() => {
+  if (!map) return;
+  clearInterval(reveal);
+  $('loading').style.opacity = '0';
+  setTimeout(() => $('loading').remove(), 700);
+}, 100);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

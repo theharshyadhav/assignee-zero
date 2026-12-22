@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Assignee Zero · Live floor</title>
+<link rel="icon" href="icons/assignee-zero.svg" />
+<style>
+  :root {
+    --bg: #0b0e12; --panel: #12171d; --panel-2: #171d25; --line: #243040; --text: #e6edf3; --muted: #8b98a8;
+    --accent: #4cc2ff; --ok: #30d158; --warn: #ffd60a; --bad: #ff453a; --rack: #e0791b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { display: flex; align-items: center; gap: 14px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: linear-gradient(180deg, #10151b, #0b0e12); }
+  header img { width: 30px; height: 30px; }
+  header h1 { font-size: 16px; margin: 0; letter-spacing: .04em; }
+  header h1 span { color: var(--muted); font-weight: 400; }
+  .pill { font: 600 11px/1 ui-monospace, monospace; letter-spacing: .08em; padding: 5px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  .pill.live { color: var(--ok); border-color: #1f5f33; }
+  .pill.live::before { content: "●"; margin-right: 6px; animation: blink 1.4s infinite; }
+  .pill.sim { color: var(--warn); border-color: #5f531f; }
+  .spacer { flex: 1; }
+  @keyframes blink { 50% { opacity: .2; } }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 16px; padding: 16px 20px; height: calc(100vh - 56px); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .card h2 { margin: 0; padding: 10px 14px; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; }
+  #floorCard { display: flex; flex-direction: column; min-height: 0; }
+  #floorWrap { flex: 1; position: relative; min-height: 0; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  aside { display: flex; flex-direction: column; gap: 16px; min-height: 0; overflow: auto; }
+  aside > .card { flex: none; }
+  .robot { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  .robot:last-child { border-bottom: 0; }
+  .robot b { font-size: 14px; }
+  .robot .meta { color: var(--muted); font-size: 12px; }
+  .bar { grid-column: 1 / -1; height: 5px; background: #222b36; border-radius: 3px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--ok); }
+  .status { font: 600 11px/1 ui-monospace, monospace; padding: 4px 7px; border-radius: 6px; background: #1d2630; align-self: start; }
+  .status.busy, .status.running, .status.assigned { color: var(--accent); }
+  .status.idle, .status.completed { color: var(--ok); }
+  .status.offline, .status.failed { color: var(--bad); }
+  .status.queued, .status.aborted { color: var(--warn); }
+  #mission { padding: 12px 14px; }
+  #mission .title { font-size: 15px; font-weight: 600; margin-bottom: 2px; }
+  #mission .sub { color: var(--muted); font-size: 12px; margin-bottom: 10px; }
+  ol.steps { list-style: none; margin: 0; padding: 0; }
+  ol.steps li { display: flex; gap: 10px; padding: 5px 0; color: var(--muted); }
+  ol.steps li::before { content: ""; width: 10px; height: 10px; margin-top: 5px; border-radius: 50%; border: 2px solid #3a4756; flex: none; }
+  ol.steps li.done { color: var(--text); } ol.steps li.done::before { background: var(--ok); border-color: var(--ok); }
+  ol.steps li.running { color: var(--accent); font-weight: 600; } ol.steps li.running::before { border-color: var(--accent); animation: blink 1s infinite; }
+  ol.steps li.failed::before { background: var(--bad); border-color: var(--bad); }
+  ol.steps small { display: block; color: var(--muted); font-weight: 400; }
+  #evidence img { display: block; width: 100%; background: #000; }
+  #evidence .cap { padding: 8px 14px; color: var(--muted); font-size: 12px; }
+  #feed { max-height: 340px; overflow: auto; }
+  .feed-item { padding: 9px 14px; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: start; }
+  .feed-item .key { font: 600 12px/1.6 ui-monospace, monospace; color: var(--accent); }
+  .feed-item .what { font-size: 13px; }
+  .feed-item .what small { display: block; color: var(--muted); }
+  .empty { padding: 14px; color: var(--muted); }
+  #auth { display: none; padding: 40px; text-align: center; color: var(--muted); }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr; height: auto; } #floorWrap { height: 60vh; } }
+</style>
+</head>
+<body>
+<header>
+  <img src="icons/assignee-zero.svg" alt="" />
+  <h1>ASSIGNEE ZERO <span>· live floor</span></h1>
+  <span id="live" class="pill">CONNECTING</span>
+  <span id="simBadge" class="pill sim" hidden>SIMULATOR</span>
+  <div class="spacer"></div>
+  <a id="to3d" class="pill" href="3d.html" style="color:#4cc2ff;text-decoration:none">3D VIEW →</a>
+  <span id="clock" class="pill"></span>
+</header>
+<div id="auth">This dashboard needs its access key: open it as <code>/?key=…</code></div>
+<main id="app">
+  <section id="floorCard" class="card">
+    <h2><span id="mapName">Floor</span><span id="poseText"></span></h2>
+    <div id="floorWrap"><canvas id="floor"></canvas></div>
+  </section>
+  <aside>
+    <section class="card"><h2>Robots</h2><div id="robots"><div class="empty">No robots yet.</div></div></section>
+    <section class="card"><h2><span>Current mission</span><span id="missionKey"></span></h2><div id="mission"><div class="empty">Idle. Assign a Jira work item to Assignee Zero.</div></div></section>
+    <section class="card" id="evidenceCard" hidden><h2>Latest evidence</h2><div id="evidence"></div></section>
+    <section class="card"><h2>Mission log</h2><div id="feed"><div class="empty">No missions yet.</div></div></section>
+  </aside>
+</main>
+<script>
+(() => {
+  const key = new URLSearchParams(location.search).get('key') || '';
+  const q = key ? `?key=${encodeURIComponent(key)}` : '';
+  document.getElementById('to3d').href = `3d.html${q}`;
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  let state = null;
+  const shown = new Map(); // robot id → animated pose
+  const trails = new Map();
+
+  function connect() {
+    const es = new EventSource(`api/live/stream${q}`);
+    es.onopen = () => { $('live').textContent = 'LIVE'; $('live').className = 'pill live'; };
+    es.onmessage = (e) => { state = JSON.parse(e.data); render(); };
+    es.onerror = async () => {
+      $('live').textContent = 'RECONNECTING'; $('live').className = 'pill';
+      const r = await fetch(`api/live/state${q}`).catch(() => null);
+      if (r && r.status === 401) { es.close(); $('auth').style.display = 'block'; $('app').style.display = 'none'; }
+    };
+  }
+
+  function activeMission() {
+    if (!state) return null;
+    return state.missions.find((m) => ['running', 'assigned'].includes(m.status)) || state.missions.find((m) => m.status === 'queued') || state.missions[0] || null;
+  }
+
+  function render() {
+    $('mapName').textContent = state.map.name;
+    $('simBadge').hidden = !state.simulatorActive;
+    const robots = state.robots;
+    $('robots').innerHTML = robots.length ? robots.map((r) => `
+      <div class="robot">
+        <div><b>${esc(r.name)}</b> <span class="meta">${r.kind === 'sim' ? 'simulated' : 'hardware'}</span><div class="meta">${r.pose ? `x ${r.pose.x.toFixed(1)} · y ${r.pose.y.toFixed(1)} · ${Math.round(r.pose.heading || 0)}°` : 'no position yet'}</div></div>
+        <span class="status ${esc(r.status)}">${esc(r.status.toUpperCase())}</span>
+        <div class="bar"><i style="width:${r.battery ?? 0}%;background:${(r.battery ?? 100) < 25 ? 'var(--bad)' : 'var(--ok)'}"></i></div>
+      </div>`).join('') : '<div class="empty">No robots yet.</div>';
+
+    const m = activeMission();
+    if (m) {
+      $('missionKey').textContent = m.issueKey || 'ad-hoc';
+      $('mission').innerHTML = `
+        <div class="title">${esc(m.title)}</div>
+        <div class="sub"><span class="status ${esc(m.status)}">${esc(m.status.toUpperCase())}</span> &nbsp;${m.robotId ? esc(m.robotId) + ' · ' : ''}est. ${m.estSeconds ?? '?'}s · via ${esc(m.source)}</div>
+        <ol class="steps">${m.steps.map((s) => `<li class="${esc(s.status)}"><div>${esc(s.label)}${s.result?.summary ? `<small>${esc(s.result.summary)}</small>` : ''}</div></li>`).join('')}</ol>
+        ${m.outcome ? `<p class="sub" style="margin-top:10px">${esc(m.outcome)}</p>` : ''}`;
+    }
+    const withEvidence = state.missions.find((x) => x.evidence.length);
+    if (withEvidence) {
+      const ev = withEvidence.evidence[withEvidence.evidence.length - 1];
+      $('evidenceCard').hidden = false;
+      const current = $('evidence').dataset.id;
+      if (current !== ev.id) {
+        $('evidence').dataset.id = ev.id;
+        $('evidence').innerHTML = `<img src="${esc(ev.url)}" alt="${esc(ev.caption)}" /><div class="cap">${esc(withEvidence.issueKey || '')} · ${esc(ev.caption)} · ${new Date(ev.createdAt).toLocaleTimeString()}</div>`;
+      }
+    }
+    $('feed').innerHTML = state.missions.length ? state.missions.map((x) => `
+      <div class="feed-item"><span class="key">${esc(x.issueKey || 'ad-hoc')}</span>
+      <div class="what">${esc(x.title)}<small>${esc(x.outcome || x.events[x.events.length - 1]?.message || '')}</small></div>
+      <span class="status ${esc(x.status)}">${esc(x.status.toUpperCase())}</span></div>`).join('') : '<div class="empty">No missions yet.</div>';
+  }
+
+  // ---- floor drawing -------------------------------------------------------
+  const canvas = $('floor');
+  const ctx = canvas.getContext('2d');
+  function draw(time) {
+    requestAnimationFrame(draw);
+    $('clock').textContent = new Date().toLocaleTimeString();
+    if (!state) return;
+    const dpr = window.devicePixelRatio || 1;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (canvas.width !== w * dpr || canvas.height !== h * dpr) { canvas.width = w * dpr; canvas.height = h * dpr; }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    const map = state.map, pad = 28;
+    const s = Math.min((w - pad * 2) / map.width, (h - pad * 2) / map.height);
+    const ox = (w - map.width * s) / 2, oy = (h - map.height * s) / 2;
+    const X = (x) => ox + x * s, Y = (y) => oy + y * s;
+
+    // floor + grid
+    ctx.fillStyle = '#10161c'; ctx.fillRect(X(0), Y(0), map.width * s, map.height * s);
+    ctx.strokeStyle = '#18212b'; ctx.lineWidth = 1;
+    for (let gx = 0; gx <= map.width; gx++) { ctx.beginPath(); ctx.moveTo(X(gx), Y(0)); ctx.lineTo(X(gx), Y(map.height)); ctx.stroke(); }
+    for (let gy = 0; gy <= map.height; gy++) { ctx.beginPath(); ctx.moveTo(X(0), Y(gy)); ctx.lineTo(X(map.width), Y(gy)); ctx.stroke(); }
+    // corridor
+    ctx.fillStyle = 'rgba(255,214,10,0.06)'; ctx.fillRect(X(0), Y(map.corridorY - 0.45), map.width * s, 0.9 * s);
+    ctx.setLineDash([s * 0.4, s * 0.3]); ctx.strokeStyle = 'rgba(255,214,10,0.35)';
+    ctx.beginPath(); ctx.moveTo(X(0.2), Y(map.corridorY)); ctx.lineTo(X(map.width - 0.2), Y(map.corridorY)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.strokeStyle = '#2d3a48'; ctx.lineWidth = 2; ctx.strokeRect(X(0), Y(0), map.width * s, map.height * s);
+
+    const m = activeMission();
+    const active = m && ['running', 'assigned', 'queued'].includes(m.status) ? m : null;
+    const targets = new Set(active ? active.steps.filter((st) => st.status !== 'done').map((st) => st.target) : []);
+    const pulse = 0.5 + 0.5 * Math.sin(time / 260);
+
+    for (const p of map.places) {
+      if (p.kind === 'shelf') {
+        const hot = targets.has(p.id);
+        ctx.fillStyle = hot ? `rgba(76,194,255,${0.35 + 0.4 * pulse})` : 'rgba(224,121,27,0.85)';
+        ctx.fillRect(X(p.x - 0.4), Y(p.y - 0.6), 0.8 * s, 1.2 * s);
+        ctx.strokeStyle = hot ? '#4cc2ff' : '#8a4a10'; ctx.lineWidth = hot ? 2 : 1; ctx.strokeRect(X(p.x - 0.4), Y(p.y - 0.6), 0.8 * s, 1.2 * s);
+        ctx.fillStyle = '#0b0e12'; ctx.font = `600 ${Math.max(10, s * 0.32)}px ui-monospace, monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(p.id, X(p.x), Y(p.y));
+      } else {
+        const hot = targets.has(p.id);
+        ctx.fillStyle = p.kind === 'dock' ? 'rgba(48,209,88,0.18)' : 'rgba(76,194,255,0.12)';
+        if (hot) ctx.fillStyle = `rgba(76,194,255,${0.2 + 0.35 * pulse})`;
+        ctx.beginPath(); ctx.roundRect(X(p.x - 0.7), Y(p.y - 0.5), 1.4 * s, 1.0 * s, 6); ctx.fill();
+        ctx.strokeStyle = p.kind === 'dock' ? '#30d158' : '#4cc2ff'; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.fillStyle = p.kind === 'dock' ? '#30d158' : '#9ad9ff'; ctx.font = `600 ${Math.max(10, s * 0.24)}px ui-sans-serif, system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(p.label.toUpperCase(), X(p.x), Y(p.y));
+      }
+    }
+
+    // planned route for the active mission
+    if (active) {
+      const robot = state.robots.find((r) => r.id === active.robotId);
+      let from = robot?.pose ? shown.get(robot.id) || robot.pose : null;
+      ctx.setLineDash([6, 6]); ctx.strokeStyle = 'rgba(76,194,255,0.7)'; ctx.lineWidth = 2;
+      for (const st of active.steps) {
+        if (st.status === 'done' || !st.waypoints) continue;
+        ctx.beginPath();
+        if (from) ctx.moveTo(X(from.x), Y(from.y));
+        st.waypoints.forEach((p, i) => (i === 0 && !from ? ctx.moveTo(X(p.x), Y(p.y)) : ctx.lineTo(X(p.x), Y(p.y))));
+        ctx.stroke();
+        from = st.waypoints[st.waypoints.length - 1];
+      }
+      ctx.setLineDash([]);
+    }
+
+    // robots (smoothly interpolated)
+    for (const r of state.robots) {
+      if (!r.pose) continue;
+      const prev = shown.get(r.id) || { ...r.pose };
+      const k = 0.18;
+      const cur = { x: prev.x + (r.pose.x - prev.x) * k, y: prev.y + (r.pose.y - prev.y) * k, heading: r.pose.heading };
+      shown.set(r.id, cur);
+      const trail = trails.get(r.id) || [];
+      const last = trail[trail.length - 1];
+      if (!last || Math.hypot(last.x - cur.x, last.y - cur.y) > 0.08) trail.push({ x: cur.x, y: cur.y });
+      if (trail.length > 90) trail.shift();
+      trails.set(r.id, trail);
+      ctx.strokeStyle = r.kind === 'sim' ? 'rgba(255,214,10,0.35)' : 'rgba(48,209,88,0.4)'; ctx.lineWidth = 3;
+      ctx.beginPath(); trail.forEach((p, i) => (i ? ctx.lineTo(X(p.x), Y(p.y)) : ctx.moveTo(X(p.x), Y(p.y)))); ctx.stroke();
+
+      const rx = X(cur.x), ry = Y(cur.y), rr = Math.max(9, s * 0.34);
+      const color = !r.online ? '#5a6573' : r.status === 'busy' ? '#4cc2ff' : '#30d158';
+      ctx.save(); ctx.translate(rx, ry);
+      ctx.fillStyle = `${color}33`; ctx.beginPath(); ctx.arc(0, 0, rr * (1.5 + 0.25 * pulse), 0, Math.PI * 2); ctx.fill();
+      ctx.rotate(((cur.heading || 0) * Math.PI) / 180);
+      ctx.fillStyle = '#0f141a'; ctx.strokeStyle = color; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.roundRect(-rr, -rr * 0.8, rr * 2, rr * 1.6, rr * 0.4); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(rr * 1.25, 0); ctx.lineTo(rr * 0.55, -rr * 0.45); ctx.lineTo(rr * 0.55, rr * 0.45); ctx.closePath(); ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = '#e6edf3'; ctx.font = '600 12px ui-sans-serif, system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+      ctx.fillText(r.name, rx, ry - rr - 8);
+      $('poseText').textContent = `${r.name} · (${r.pose.x.toFixed(1)}, ${r.pose.y.toFixed(1)}) · ${r.battery ?? '?'}%`;
+    }
+  }
+  requestAnimationFrame(draw);
+  connect();
+})();
+</script>
+</body>
+</html>
