@@ -1,0 +1,6 @@
+node_modules/
+.env
+dispatcher/data/
+__pycache__/
+*.pyc
+.forge/
