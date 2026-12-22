@@ -1,0 +1,26 @@
+# Deploy Zero Dispatch on Render: render.com → New → Blueprint → pick this repo.
+# The free plan sleeps after ~15 minutes idle (first request then takes ~50 s), so open the
+# dashboard a minute before you demo, or switch to `plan: starter` and add the disk below.
+services:
+  - type: web
+    name: zero-dispatch
+    runtime: docker
+    rootDir: dispatcher
+    plan: free
+    healthCheckPath: /healthz
+    envVars:
+      - key: PUBLIC_BASE_URL
+        sync: false
+      - key: FORGE_APP_ID
+        sync: false
+      - key: ROBOT_TOKENS
+        generateValue: true
+      - key: DASHBOARD_KEY
+        generateValue: true
+      - key: SIM_MODE
+        value: auto
+    # Paid plans only: keeps missions and photos across restarts.
+    # disk:
+    #   name: zero-data
+    #   mountPath: /data
+    #   sizeGB: 1
